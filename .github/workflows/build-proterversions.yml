@@ -45,6 +45,21 @@ jobs:
         with:
           node-version: "22"
 
+      - name: Set up JDK 25 for Gradle and Loom
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.9.4"
+          cache-provider: basic
+
+      - name: Build ProteraVisuals mod required by package format
+        run: gradle -p launcher-source/ProteraVisuals clean build --no-daemon
+
       - name: Install launcher dependencies
         shell: pwsh
         run: npm install --prefix launcher-source/launcher --no-audit --no-fund

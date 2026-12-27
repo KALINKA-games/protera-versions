@@ -48,7 +48,6 @@ jobs:
           if (!$source) { throw "GitHub source ZIP did not contain a repository directory." }
           Move-Item -LiteralPath $source.FullName -Destination launcher-source
           Remove-Item launcher-source.zip
-
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:

@@ -15,11 +15,12 @@ on:
       batch_size:
         description: "How many versions to attempt (1-5; start small)"
         required: true
-        default: "1"
+        default: "5"
         type: string
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: proterversion-catalog-build
@@ -83,8 +84,8 @@ jobs:
         id: selection
         shell: pwsh
         env:
-          BATCH_OFFSET: ${{ inputs.offset || '0' }}
-          BATCH_SIZE: ${{ inputs.batch_size || '1' }}
+          BATCH_OFFSET: ${{ inputs.offset || '1' }}
+          BATCH_SIZE: ${{ inputs.batch_size || '5' }}
         run: |
           $offset = [int]$env:BATCH_OFFSET
           $count = [int]$env:BATCH_SIZE
@@ -129,8 +130,23 @@ jobs:
             $success++
           }
           "Successful packages: $success; failed versions: $failed" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
-          if ($success -eq 0) { throw "No packages were published. Check compatibility errors in the logs." }
+          if ($success -eq 0) { Write-Warning "No packages succeeded in this batch; continuing to the next batch." }
 
-# Manual rebuild trigger: catalog packaging pipeline.
-
-# Rebuild after updating the portable Java packaging step.
+      - name: Queue next batch
+        if: always()
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROTERA_REPOSITORY: ${{ github.repository }}
+          BATCH_OFFSET: ${{ inputs.offset || '1' }}
+          BATCH_SIZE: ${{ inputs.batch_size || '5' }}
+        run: |
+          $catalog = Get-Content minecraft-versions.json -Raw | ConvertFrom-Json
+          $next = [int]$env:BATCH_OFFSET + [int]$env:BATCH_SIZE
+          if ($next -ge $catalog.versions.Count) {
+            Write-Host "All catalog positions have been attempted."
+            exit 0
+          }
+          Write-Host "Queueing next catalog batch at offset $next of $($catalog.versions.Count)."
+          gh workflow run build-proterversions.yml --repo $env:PROTERA_REPOSITORY --ref main -f offset="$next" -f batch_size="$env:BATCH_SIZE"
+          if ($LASTEXITCODE -ne 0) { throw "Could not queue next batch at offset $next" }

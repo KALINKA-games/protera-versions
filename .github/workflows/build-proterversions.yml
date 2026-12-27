@@ -3,7 +3,6 @@ name: Build Windows x64 ProterVersion packages
 on:
   push:
     paths:
-      - '.github/workflows/build-proterversions.yml'
       - 'minecraft-versions.json'
   workflow_dispatch:
     inputs:
@@ -119,15 +118,20 @@ jobs:
             $asset = Join-Path (Get-Location) "launcher-source/launcher/bundled-versions/Protera-$id-vanilla.proterversion"
             if (!(Test-Path -LiteralPath $asset)) { Write-Warning "Package missing for $id"; $failed++; continue }
             $tag = "minecraft-$id"
-            gh release view $tag --repo $env:PROTERA_REPOSITORY *> $null
-            if ($LASTEXITCODE -ne 0) {
-              gh release create $tag --repo $env:PROTERA_REPOSITORY --title "Minecraft $id — Vanilla (Windows x64)" --notes "Protera .proterversion package for Minecraft $id. Vanilla; Windows 10/11 x64."
-              if ($LASTEXITCODE -ne 0) { throw "Could not create release for $id" }
+            try {
+              gh release view $tag --repo $env:PROTERA_REPOSITORY *> $null
+              if ($LASTEXITCODE -ne 0) {
+                gh release create $tag --repo $env:PROTERA_REPOSITORY --title "Minecraft $id — Vanilla (Windows x64)" --notes "Protera .proterversion package for Minecraft $id. Vanilla; Windows 10/11 x64."
+                if ($LASTEXITCODE -ne 0) { throw "Could not create release for $id" }
+              }
+              gh release upload $tag $asset --repo $env:PROTERA_REPOSITORY --clobber
+              if ($LASTEXITCODE -ne 0) { throw "Could not upload package for $id" }
+              "Published: $id" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+              $success++
+            } catch {
+              Write-Warning "Publishing failed for $id"
+              $failed++
             }
-            gh release upload $tag $asset --repo $env:PROTERA_REPOSITORY --clobber
-            if ($LASTEXITCODE -ne 0) { throw "Could not upload package for $id" }
-            "Published: $id" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
-            $success++
           }
           "Successful packages: $success; failed versions: $failed" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
           if ($success -eq 0) { Write-Warning "No packages succeeded in this batch; continuing to the next batch." }
@@ -148,5 +152,17 @@ jobs:
             exit 0
           }
           Write-Host "Queueing next catalog batch at offset $next of $($catalog.versions.Count)."
+          git fetch origin --tags
+          $queueTag = "protera-batch-queued-$next"
+          git tag $queueTag
+          git push origin "refs/tags/$queueTag"
+          if ($LASTEXITCODE -ne 0) {
+            git tag -d $queueTag
+            Write-Host "Another run already queued offset $next; skipping duplicate dispatch."
+            exit 0
+          }
           gh workflow run build-proterversions.yml --repo $env:PROTERA_REPOSITORY --ref main -f offset="$next" -f batch_size="$env:BATCH_SIZE"
-          if ($LASTEXITCODE -ne 0) { throw "Could not queue next batch at offset $next" }
+          if ($LASTEXITCODE -ne 0) {
+            git push origin ":refs/tags/$queueTag"
+            throw "Could not queue next batch at offset $next"
+          }          if ($LASTEXITCODE -ne 0) { throw "Could not queue next batch at offset $next" }

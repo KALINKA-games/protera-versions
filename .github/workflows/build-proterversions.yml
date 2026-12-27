@@ -165,4 +165,4 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             git push origin ":refs/tags/$queueTag"
             throw "Could not queue next batch at offset $next"
-          }          if ($LASTEXITCODE -ne 0) { throw "Could not queue next batch at offset $next" }
+          }

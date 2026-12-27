@@ -132,3 +132,5 @@ jobs:
           if ($success -eq 0) { throw "No packages were published. Check compatibility errors in the logs." }
 
 # Manual rebuild trigger: catalog packaging pipeline.
+
+# Rebuild after updating the portable Java packaging step.

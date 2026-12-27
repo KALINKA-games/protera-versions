@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "catalog": "Protera Versions",
+  "minecraft": {
+    "manifest": "minecraft-versions.json",
+    "source": "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json",
+    "lastSyncedAt": null
+  },
+  "developerBuilds": {
+    "releaseApi": "https://api.github.com/repos/KALINKA-games/protera-versions/releases",
+    "releasesPage": "https://github.com/KALINKA-games/protera-versions/releases",
+    "assetExtension": ".proterversion"
+  },
+  "userBuilds": {
+    "storage": "local-only",
+    "autoPublish": false
+  }
+}

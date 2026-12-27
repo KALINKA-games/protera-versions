@@ -123,3 +123,5 @@ jobs:
           }
           "Successful packages: $success; failed versions: $failed" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
           if ($success -eq 0) { throw "No packages were published. Check compatibility errors in the logs." }
+
+# Manual rebuild trigger: catalog packaging pipeline.

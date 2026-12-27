@@ -1,0 +1,95 @@
+name: Build Windows x64 ProterVersion packages
+
+on:
+  workflow_dispatch:
+    inputs:
+      offset:
+        description: "Starting position in the official Minecraft version catalog (0-based)"
+        required: true
+        default: "0"
+        type: string
+      batch_size:
+        description: "How many versions to attempt (1-5; start small)"
+        required: true
+        default: "1"
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: proterversion-catalog-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout catalog
+        uses: actions/checkout@v4
+
+      - name: Checkout launcher builder
+        uses: actions/checkout@v4
+        with:
+          repository: KALINKA-games/proteralauncher
+          ref: main
+          path: launcher-source
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install launcher dependencies
+        shell: pwsh
+        run: npm install --prefix launcher-source/launcher --no-audit --no-fund
+
+      - name: Select catalog batch
+        id: selection
+        shell: pwsh
+        run: |
+          $offset = [int]"${{ inputs.offset }}"
+          $count = [int]"${{ inputs.batch_size }}"
+          if ($offset -lt 0 -or $count -lt 1 -or $count -gt 5) { throw "offset must be >= 0 and batch_size must be 1..5" }
+          $catalog = Get-Content minecraft-versions.json -Raw | ConvertFrom-Json
+          $versions = @($catalog.versions | Select-Object -Skip $offset -First $count)
+          if ($versions.Count -eq 0) { throw "No versions at offset $offset" }
+          "ids=$($versions.id -join ',')" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "selected=$($versions.Count) of $($catalog.versions.Count) versions, offset=$offset" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Build and publish packages
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROTERA_REPOSITORY: ${{ github.repository }}
+        run: |
+          $ids = "${{ steps.selection.outputs.ids }}".Split(',')
+          $success = 0
+          $failed = 0
+          foreach ($id in $ids) {
+            if ($id -notmatch '^[A-Za-z0-9._-]+$') { Write-Warning "Skipping unsafe version id: $id"; $failed++; continue }
+            Write-Host "=== Building Minecraft $id (Vanilla, Windows x64) ==="
+            $env:PROTER_BUNDLED_GAME_VERSION = $id
+            $env:PROTER_BUNDLED_LOADER = "vanilla"
+            node launcher-source/scripts/prepare-bundled-version.mjs
+            if ($LASTEXITCODE -ne 0) {
+              Write-Warning "Build failed for $id; no package will be published."
+              $failed++
+              continue
+            }
+            $asset = Join-Path (Get-Location) "launcher-source/launcher/bundled-versions/Protera-$id-vanilla.proterversion"
+            if (!(Test-Path -LiteralPath $asset)) { Write-Warning "Package missing for $id"; $failed++; continue }
+            $tag = "minecraft-$id"
+            gh release view $tag --repo $env:PROTERA_REPOSITORY *> $null
+            if ($LASTEXITCODE -ne 0) {
+              gh release create $tag --repo $env:PROTERA_REPOSITORY --title "Minecraft $id — Vanilla (Windows x64)" --notes "Protera .proterversion package for Minecraft $id. Vanilla; Windows 10/11 x64."
+              if ($LASTEXITCODE -ne 0) { throw "Could not create release for $id" }
+            }
+            gh release upload $tag $asset --repo $env:PROTERA_REPOSITORY --clobber
+            if ($LASTEXITCODE -ne 0) { throw "Could not upload package for $id" }
+            "Published: $id" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            $success++
+          }
+          "Successful packages: $success; failed versions: $failed" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          if ($success -eq 0) { throw "No packages were published. Check compatibility errors in the logs." }

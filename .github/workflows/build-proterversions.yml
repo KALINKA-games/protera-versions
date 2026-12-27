@@ -70,7 +70,14 @@ jobs:
 
       - name: Install launcher dependencies
         shell: pwsh
-        run: npm install --prefix launcher-source/launcher --no-audit --no-fund
+        run: |
+          Push-Location (Join-Path $PWD "launcher-source/launcher")
+          try {
+            npm install --no-audit --no-fund
+            if ($LASTEXITCODE -ne 0) { throw "npm install failed with exit code $LASTEXITCODE" }
+          } finally {
+            Pop-Location
+          }
 
       - name: Select catalog batch
         id: selection

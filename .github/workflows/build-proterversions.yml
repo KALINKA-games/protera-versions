@@ -1,6 +1,10 @@
 name: Build Windows x64 ProterVersion packages
 
 on:
+  push:
+    paths:
+      - '.github/workflows/build-proterversions.yml'
+      - 'minecraft-versions.json'
   workflow_dispatch:
     inputs:
       offset:
@@ -48,9 +52,12 @@ jobs:
       - name: Select catalog batch
         id: selection
         shell: pwsh
+        env:
+          BATCH_OFFSET: ${{ inputs.offset || '0' }}
+          BATCH_SIZE: ${{ inputs.batch_size || '1' }}
         run: |
-          $offset = [int]"${{ inputs.offset }}"
-          $count = [int]"${{ inputs.batch_size }}"
+          $offset = [int]$env:BATCH_OFFSET
+          $count = [int]$env:BATCH_SIZE
           if ($offset -lt 0 -or $count -lt 1 -or $count -gt 5) { throw "offset must be >= 0 and batch_size must be 1..5" }
           $catalog = Get-Content minecraft-versions.json -Raw | ConvertFrom-Json
           $versions = @($catalog.versions | Select-Object -Skip $offset -First $count)

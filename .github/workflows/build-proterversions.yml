@@ -33,12 +33,21 @@ jobs:
       - name: Checkout catalog
         uses: actions/checkout@v4
 
-      - name: Checkout launcher builder
-        uses: actions/checkout@v4
-        with:
-          repository: KALINKA-games/proteralauncher
-          ref: main
-          path: launcher-source
+      - name: Download launcher source ZIP
+        shell: pwsh
+        env:
+          LAUNCHER_REPO_TOKEN: ${{ secrets.LAUNCHER_REPO_TOKEN }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:LAUNCHER_REPO_TOKEN)) {
+            throw "Add repository secret LAUNCHER_REPO_TOKEN with read access to KALINKA-games/proteralauncher."
+          }
+          $headers = @{ Authorization = "Bearer $env:LAUNCHER_REPO_TOKEN"; Accept = "application/vnd.github+json"; "X-GitHub-Api-Version" = "2022-11-28" }
+          Invoke-WebRequest -Uri "https://api.github.com/repos/KALINKA-games/proteralauncher/zipball/main" -Headers $headers -OutFile launcher-source.zip
+          Expand-Archive -LiteralPath launcher-source.zip -DestinationPath launcher-archive
+          $source = Get-ChildItem launcher-archive -Directory | Select-Object -First 1
+          if (!$source) { throw "GitHub source ZIP did not contain a repository directory." }
+          Move-Item -LiteralPath $source.FullName -Destination launcher-source
+          Remove-Item launcher-source.zip
 
       - name: Set up Node.js
         uses: actions/setup-node@v4

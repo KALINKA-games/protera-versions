@@ -1,0 +1,38 @@
+name: Sync official Minecraft versions
+
+on:
+  push:
+    paths:
+      - ".github/workflows/sync-minecraft-versions.yml"
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download official Mojang manifest
+        run: |
+          curl --fail --location --retry 4 --retry-delay 3 \
+            https://piston-meta.mojang.com/mc/game/version_manifest_v2.json \
+            --output minecraft-versions.json
+          node -e "const m=require('./minecraft-versions.json'); if (!Array.isArray(m.versions) || !m.versions.length) process.exit(1); console.log('Synced', m.versions.length, 'Minecraft versions');"
+
+      - name: Commit catalog update
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet -- minecraft-versions.json; then
+            git add minecraft-versions.json
+            git commit -m "Sync official Minecraft version catalog"
+            git push
+          else
+            echo "Minecraft version catalog is already up to date."
+          fi
